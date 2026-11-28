@@ -4313,14 +4313,19 @@ static unsigned long long fbt_est_loading(unsigned long long cur_ts,
  *	Keep the current design, and be awared of low power.
  */
 }
-
 static void fbt_check_max_blc_locked(int pid)
 {
 	unsigned int temp_blc = 0;
 	int temp_blc_pid = 0;
 	unsigned long long temp_blc_buffer_id = 0;
 	int temp_blc_dep_num = 0;
-	struct fpsgo_loading temp_blc_dep[MAX_DEP_NUM];
+	struct fpsgo_loading *temp_blc_dep;
+
+	temp_blc_dep = kcalloc(MAX_DEP_NUM, sizeof(struct fpsgo_loading), GFP_KERNEL);
+	if (!temp_blc_dep) {
+		FPSGO_LOGE("ERROR OOM %d\n", __LINE__);
+		return;
+	}
 
 	fbt_find_max_blc(&temp_blc, &temp_blc_pid,
 		&temp_blc_buffer_id, &temp_blc_dep_num, temp_blc_dep);
@@ -4330,7 +4335,7 @@ static void fbt_check_max_blc_locked(int pid)
 	max_blc_pid = temp_blc_pid;
 	max_blc_buffer_id = temp_blc_buffer_id;
 	max_blc_stage = FPSGO_JERK_INACTIVE;
-	max_blc_dep_num = temp_blc_dep_num;
+	max_blc_dep_num = clamp(temp_blc_dep_num, 0, MAX_DEP_NUM);
 	memcpy(max_blc_dep, temp_blc_dep,
 		max_blc_dep_num * sizeof(struct fpsgo_loading));
 
@@ -4356,9 +4361,12 @@ static void fbt_check_max_blc_locked(int pid)
 		fbt_notify_CM_limit(0);
 		fbt_set_idleprefer_locked(0);
 		fbt_set_down_throttle_locked(-1);
-	} else
+	} else {
 		fbt_set_limit(pid, max_blc, max_blc_pid, max_blc_buffer_id,
 			max_blc_dep_num, max_blc_dep, NULL, 0);
+	}
+
+	kfree(temp_blc_dep);
 }
 
 static int fbt_overest_loading(int blc_wt, unsigned long long running_time,
